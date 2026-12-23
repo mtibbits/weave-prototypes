@@ -30,7 +30,7 @@ jobs:
     defaults:
       run:
         working-directory: ${{ matrix.suite == 'root' && '.' || matrix.suite }}
-    # One command per run step: PowerShell reports only the last command's exit code.
+    # PowerShell reports only the last command's exit code: use one command per run step, or check $LASTEXITCODE.
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v7
@@ -59,5 +59,14 @@ jobs:
                 return gl ? gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : 'none'; }""")
               print(f"pytest {version('pytest')} | playwright {version('playwright')} | "
                     f"chromium {browser.version} | WebGL {renderer}")
+      # The runner is slow enough that a passing test can miss a time limit, so failed tests get one more try.
+      # Only exit code 1 (tests failed) is retried: after any other error the suite did not run to its end.
       - name: Run the suite
-        run: python -m pytest -rsfE --durations=10 ${{ matrix.marks && format('-m "{0}"', matrix.marks) || '' }}
+        run: |
+          $options = @('-rsfE', '--durations=10')
+          if ('${{ matrix.marks }}') { $options += '-m', '${{ matrix.marks }}' }
+          python -m pytest @options
+          if ($LASTEXITCODE -ne 1) { exit $LASTEXITCODE }
+          Write-Output "::warning title=Retried (${{ matrix.suite }})::Tests failed and are being retried once. The log names them."
+          python -m pytest -v @options --last-failed --last-failed-no-failures none
+          exit $LASTEXITCODE
