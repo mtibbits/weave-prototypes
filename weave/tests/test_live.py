@@ -1,4 +1,6 @@
 """The live loop: Pause and Play, the one clock, and idling when the tab is hidden or the stage is off screen."""
+import pytest
+
 from helpers import (RESIZE_AND_READ, SET_HIDDEN, contrast_failures, corner_z, focus_failures, frames, ink_fraction,
                      live_quilt, open_live, rising, weave)
 
@@ -11,6 +13,7 @@ WATCH_NEXT_FRAME = r"""el => {
     observer.observe(el, { attributes: true, attributeFilter: ['data-hero-frames'] });
 }"""
 
+@pytest.mark.needs_gpu
 def test_pause_freezes_motion_and_play_resumes_without_a_jump(make_page, base_url):
     """Port of coalesce/tests/test_hero.py::test_pause_stops_and_resumes_rendering, plus the AC's frozen pose."""
     page, errors = open_live(make_page, base_url)

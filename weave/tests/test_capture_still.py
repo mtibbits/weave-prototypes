@@ -165,6 +165,7 @@ def tree_guard():
     return status, hashlib.sha256(STILL.read_bytes()).hexdigest()
 
 
+@pytest.mark.needs_gpu
 def test_capture_waits_for_live_fade_and_watchdog(capture, browser, base_url):
     data, quality, info = capture.capture(browser, f"{base_url}/public", "home", [])
     assert info["state"] == "live" and info["still_opacity"] == "0", info
@@ -173,6 +174,7 @@ def test_capture_waits_for_live_fade_and_watchdog(capture, browser, base_url):
     assert len(data) <= 250_000 and quality in capture.QUALITIES, (len(data), quality)
 
 
+@pytest.mark.needs_gpu
 def test_capture_writes_only_under_out(tmp_path):
     before = tree_guard()
     out = tmp_path / "o"

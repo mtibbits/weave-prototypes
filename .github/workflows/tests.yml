@@ -23,6 +23,10 @@ jobs:
       matrix:
         # tests/test_ci_workflow.py reads this line: every folder with a pytest.ini must be in it.
         suite: [root, blazeahead, coalesce, weave]
+        # The runner has no GPU. `marks` replaces the suite's own -m filter, so it must repeat that filter first.
+        include:
+          - suite: weave
+            marks: not needs_gpu
     defaults:
       run:
         working-directory: ${{ matrix.suite == 'root' && '.' || matrix.suite }}
@@ -56,4 +60,4 @@ jobs:
               print(f"pytest {version('pytest')} | playwright {version('playwright')} | "
                     f"chromium {browser.version} | WebGL {renderer}")
       - name: Run the suite
-        run: python -m pytest -rsfE --durations=10
+        run: python -m pytest -rsfE --durations=10 ${{ matrix.marks && format('-m "{0}"', matrix.marks) || '' }}

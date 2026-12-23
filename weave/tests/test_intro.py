@@ -48,6 +48,7 @@ def test_wait_for_quilt_waits_for_the_settle(make_page, base_url):
     assert errors == []
 
 
+@pytest.mark.needs_gpu
 def test_intro_leaves_within_4_s(make_page, base_url):
     """U1, D12: on the wall clock, the intro enters quilt within 4 s; data-mode reads quilt throughout. At E1's fixed
     instant: in #16's news window the intro settles into the sew-in instead."""

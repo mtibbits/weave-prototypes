@@ -451,6 +451,7 @@ def repo_url():
     server.server_close()
 
 
+@pytest.mark.needs_gpu
 def test_state_checks_pass_on_a_subpath_base(verify, browser, browser_no_webgl, repo_url, tmp_path):
     checks, shots = verify.run_states(f"{repo_url}/weave/public/", tmp_path, browser, lambda: browser_no_webgl,
                                       query="?nowatchdog")
