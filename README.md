@@ -50,8 +50,6 @@ WEAVE's tests also need Playwright, and you run them from inside `weave/`. The s
 
 GitHub Actions runs the root, blazeAhead, Coalesce and WEAVE suites as four checks on every pull request, on the `windows-2025` runner with Python 3.13. A new push cancels the older run.
 
-Tests that fail are retried once, because the runner is slow enough to miss some time limits now and then. The check is green if the retry passes, and the run page then shows a "Retried" warning. A test that fails both times turns the check red.
-
 - **Skipped:** Coalesce's `slow` Blender test, because the runner has no Blender.
 - **Deselected, as in a local run:** blazeAhead's `slow` (Blender) and `stills` tests, and Coalesce's `stills` test.
 - **Never run there:** `weave/tools/verify.py`, and the WEAVE run with `WEAVE_TEST_CLOCK` set.
@@ -62,7 +60,7 @@ Tests that fail are retried once, because the runner is slow enough to miss some
   - `weave/tests/test_intro.py::test_intro_leaves_within_4_s`: the intro can take longer than 4 s.
   - `weave/tests/test_live.py::test_pause_freezes_motion_and_play_resumes_without_a_jump`: the clock can move more than 1 s in the test's window.
 
-If a failure names `ERR_NO_BUFFER_SPACE`, it is [#27](https://github.com/mtibbits/weave-prototypes/issues/27). If the retry fails too, re-run the job. The runner image and Playwright still get updates. If one of those turns a check red, pin the version instead of weakening the check.
+If a failure names `ERR_NO_BUFFER_SPACE`, it is [#27](https://github.com/mtibbits/weave-prototypes/issues/27): re-run the job. The runner image and Playwright still get updates. If one of those turns a check red, pin the version instead of weakening the check.
 
 ## Licenses
 
