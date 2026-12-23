@@ -199,3 +199,22 @@ def test_forced_fallback_writes_nothing(tmp_path):
     assert "home: the scene fell back to the still (too-slow); nothing written" in result.stderr, result.stderr
     assert not out.exists()
     assert tree_guard() == before
+
+
+# Every frame takes 300 ms, as on a machine without a GPU.
+SLOW_FRAMES = """const raf = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (callback) => setTimeout(() => raf(callback), 300);"""
+
+
+def test_the_capture_waits_for_a_watchdog_on_slow_frames(capture, browser, base_url, monkeypatch):
+    """The watchdog counts at most 100 ms per frame, so slow frames put its verdict well past 2.5 s."""
+    real = capture.open_context
+
+    def slow_context(browser):
+        context = real(browser)
+        context.add_init_script(SLOW_FRAMES)
+        return context
+
+    monkeypatch.setattr(capture, "open_context", slow_context)
+    with pytest.raises(capture.CaptureError, match=r"^the scene fell back to the still \(too-slow\)$"):
+        capture.capture(browser, f"{base_url}/public", "home", ["watchdogLimitMs=0"])

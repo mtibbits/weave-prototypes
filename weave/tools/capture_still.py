@@ -6,14 +6,14 @@ From the repo root, with the venv active:
 
 Opens each target at ?pose=rest&frame=still plus verify.NOW_QUERY (the clock rule's now=) in headless Chromium
 (1600 x 1000, scale 1, verify.py's GPU flags), waits until the scene is live, the quilt has settled, the still has
-faded out and 2.5 s have passed since the first live frame with frames still advancing, then saves a JPEG at the first
+faded out and the scene has drawn for another 2.5 s, then saves a JPEG at the first
 quality of a ladder whose file fits 250 KB. Writes weave/public/assets/<file> (or DIR/<file> with --out) only when
 every requested target was captured; a fallback to the still, a stopped loop or an over-budget file writes nothing and
 exits 1. --which help exits 2 until the Help page registers its target (#19). --out and --query are for tests.
 
-The watchdog: __weave exposes no watchdog verdict, so the 2.5 s wall-time wait is a lower bound on the watchdog's
-2 s window only while frames take no more than 100 ms (its per-frame delta is capped); the state is read again after
-the shots, so a teardown during the wait or the shots still writes nothing.
+The watchdog: __weave exposes no watchdog verdict, so the wait counts drawn time as the watchdog does, at most 100 ms
+per frame, and outlasts its 2 s window at any frame rate; the state is read again after the shots, so a teardown
+during the wait or the shots still writes nothing.
 """
 import argparse
 import importlib.util
@@ -97,7 +97,16 @@ FADED = """() => { const el = document.querySelector('[data-hero]');
   return el.classList.contains('is-live') && getComputedStyle(el.querySelector('.hero-still')).opacity === '0'; }"""
 SINCE_LIVE = """() => { const m = performance.getEntriesByName('weave:first-live-frame')[0];
   return m ? performance.now() - m.startTime : null; }"""
-AFTER_LIVE = f"(ms) => ({SINCE_LIVE})() >= ms"
+# The scene has drawn for `ms` since the first poll, or the stage has left live (the next check then says why).
+DRAWN_FOR = """(ms) => { const { heroState, heroFrames: frames } = document.querySelector('[data-hero]').dataset;
+  if (heroState !== 'live') return true;
+  const now = performance.now();
+  const seen = window.__drawn ??= { frames, now, ms: 0 };
+  if (frames !== seen.frames) {
+    seen.ms += Math.min(100, now - seen.now);
+    Object.assign(seen, { frames, now });
+  }
+  return seen.ms >= ms; }"""
 STAGE_RECT = "el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }"
 STILL_OPACITY = "el => getComputedStyle(el.querySelector('.hero-still')).opacity"
 
@@ -131,13 +140,9 @@ def capture(browser, base, name, queries):
         wait(page, "the settled quilt", verify.QUILT_SETTLED, verify.SETTLED_TIMEOUT_MS)
         before = page.eval_on_selector("[data-hero]", verify.FRAMES)
         wait(page, "the still to fade out", FADED, 5000)
-        wait(page, "the watchdog's window", AFTER_LIVE, verify.SETTLE_AFTER_LIVE_MS + 10000,
-             arg=verify.SETTLE_AFTER_LIVE_MS)
-        # The state first, so a teardown during the wait reports its reason, not a stopped loop.
+        wait(page, "the watchdog's window", DRAWN_FOR, 30000, arg=verify.SETTLE_AFTER_LIVE_MS)
         state, reason = require_live(page)
         advanced = page.eval_on_selector("[data-hero]", verify.FRAMES) - before
-        if advanced <= 0:
-            raise CaptureError("the frame loop stopped before the watchdog ruled")
         rect = page.eval_on_selector("[data-hero]", STAGE_RECT)
         if rect != [0, 0, VIEWPORT["width"], VIEWPORT["height"]]:
             raise CaptureError(f"the stage is {rect[2]:g} x {rect[3]:g},"
