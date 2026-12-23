@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   tests:
-    name: tests (${{ matrix.suite }})
+    name: tests (${{ matrix.suite }}) try ${{ matrix.try }}
     runs-on: windows-2025
     timeout-minutes: 60
     strategy:
@@ -23,6 +23,7 @@ jobs:
       matrix:
         # tests/test_ci_workflow.py reads this line: every folder with a pytest.ini must be in it.
         suite: [root, blazeahead, coalesce, weave]
+        try: [1, 2, 3]
         # The runner has no GPU. `marks` replaces the suite's own -m filter, so it must repeat that filter first.
         include:
           - suite: weave
