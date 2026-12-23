@@ -4,7 +4,8 @@ import json
 import pytest
 
 from helpers import (DEFAULT_IDS, QUILT_HINT, RESPONSE_MS, SEAMS, SEW_NAME, UNSTITCH_NAME, assert_tile_geometry,
-                     click_world, frames, live_quilt, log_modes, modes, open_live, project, wait_for_data_mode, wait_for_mode, weave)
+                     click_world, frames, live_quilt, log_modes, modes, open_live, project, wait_for_data_mode,
+                     wait_for_mode, weave)
 from test_quilt_panels import SHIPPED, SLOT_BODIES
 from test_unstitch import CYCLE, REST, centre, fades, held_for, layout, press, tile_geometry, unstitch
 

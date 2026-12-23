@@ -171,7 +171,7 @@ CHECKS = (*STATE_SHOTS, "labels")
 FULL_PAGE_SHOTS = ("still_no_webgl", "still_reduced_motion", "still_watchdog", "phone", "full_page")
 DESKTOP = {"width": 1440, "height": 900}
 PHONE = {"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_touch": True, "device_scale_factor": 2}
-# The hover amount eases to exactly 1 in about 0.58 s (tests/test_hover.py's HOVER_SETTLE_MS).
+# The hover amount eases to exactly 1 in about 0.58 s.
 HOVER_SETTLE_MS = 2000
 # Every module the checks import resolves from the page's own URL, so a sub-path base (Pages) works unchanged.
 LAYOUT_JS = "new URL('js/layout.js', document.baseURI).href"
