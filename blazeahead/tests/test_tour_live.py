@@ -81,8 +81,9 @@ def test_losing_the_gpu_mid_walk_finishes_on_stills(make_page, base_url):
     page.evaluate("document.querySelector('[data-stage]').__blaze.stop('context-lost')")
     wait_stop(page, 1)
     assert page.locator("[data-stage] canvas").count() == 0
-    src = page.eval_on_selector_all("[data-stage] img.stage-still:not(.is-hidden)", "els => els.map((e) => e.src)")
-    assert src and src[0].endswith("/stills/scaffolding.webp")
+    # The old still stays up until the new one has loaded, which can be after the walk ends.
+    page.wait_for_function("() => document.querySelector('[data-stage] img.stage-still:not(.is-hidden)')"
+                           "?.src.endsWith('/stills/scaffolding.webp')")
     page.locator("button[data-sign=right]").click()
     wait_stop(page, 2)
     assert not [e for e in errors if "pageerror" in e]

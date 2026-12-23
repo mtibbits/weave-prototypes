@@ -41,11 +41,13 @@ def test_pause_stops_and_resumes_rendering(make_page, base_url):
     clock = page.eval_on_selector("[data-hero]", "el => el.__coalesce.sim.clock")
     page.wait_for_timeout(800)
     assert frames(page) == stopped_at
+    resumed_at = page.evaluate("performance.now()")
     pause.click()
     page.wait_for_timeout(600)
     assert frames(page) > stopped_at
-    resumed_clock = page.eval_on_selector("[data-hero]", "el => el.__coalesce.sim.clock")
-    assert resumed_clock - clock < 1.0  # continues from where it stopped, no jump
+    resumed_clock, elapsed = page.eval_on_selector(
+        "[data-hero]", "(el, since) => [el.__coalesce.sim.clock, (performance.now() - since) / 1000]", resumed_at)
+    assert resumed_clock - clock < elapsed + 0.1  # continues from where it stopped, no jump
 
 
 def test_reduced_motion_keeps_still_and_skips_three(make_page, base_url):
