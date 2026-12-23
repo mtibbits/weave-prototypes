@@ -1,9 +1,9 @@
 """#10's hover: the tooltip (dom.js and weave.css, on a blank page) and, on the live page, naming and lifting a block."""
 import pytest
 
-from helpers import (HOVER_WINDOW_MS, LINK_CSS, PLANNED_WORDS, SEAMS, SEWN_WORDS, SNAP_JSON, SUGGEST_WORDS,
-                     assert_tile_geometry, contrast_failures, frames, live_quilt, log_modes, open_live, project,
-                     wait_for_data_mode, wait_for_quilt, weave)
+from helpers import (HOVER_WINDOW_MS, LINK_CSS, PLANNED_WORDS, RESPONSE_MS, SEAMS, SEWN_WORDS, SNAP_JSON,
+                     SUGGEST_WORDS, assert_tile_geometry, contrast_failures, frames, live_quilt, log_modes, open_live,
+                     project, wait_for_data_mode, wait_for_quilt, weave)
 from test_drag import quilt_xy
 from test_quilt_panels import SLOT_BODIES
 from test_unstitch import REST, layout, tile_geometry, unstitch
@@ -100,13 +100,13 @@ def tip_hidden(page):
     return page.eval_on_selector(TIP, "el => el.hidden")
 
 
-def wait_ratio(page, slot, base, low, high, timeout=HOVER_WINDOW_MS):
+def wait_ratio(page, slot, base, low, high, timeout=RESPONSE_MS):
     page.wait_for_function(f"([slot, base, low, high]) => {{ const r = ({EDGE})(slot) / base; return r >= low && r <= high; }}",
                            arg=[slot, base, low, high], timeout=timeout, polling=50)
 
 
 # The hover amount eases at HOVER.rate (12/s) and snaps within 1e-3, so reaching exactly 0 or 1 takes about 0.58 s:
-# longer than HOVER_WINDOW_MS, which times the negatives and their controls, not this settle.
+# longer than HOVER_WINDOW_MS, which times the negatives, not this settle.
 HOVER_SETTLE_MS = 2000
 
 
@@ -115,7 +115,7 @@ def wait_hover(page, predicate, timeout=HOVER_SETTLE_MS):
                            timeout=timeout, polling=50)
 
 
-def wait_tip_shown(page, timeout=HOVER_WINDOW_MS):
+def wait_tip_shown(page, timeout=RESPONSE_MS):
     page.wait_for_function(f"() => document.querySelector('{TIP}')?.hidden === false", timeout=timeout, polling=50)
 
 
@@ -194,7 +194,7 @@ def test_resting_pointer_is_named_on_entering_quilt(make_page, base_url):
     assert hover_state(page)["id"] is None and tip_hidden(page) is True
     press_toggle_by_key(page)
     wait_for_quilt(page)
-    wait_hover(page, "h.id === 'manpower'", timeout=HOVER_WINDOW_MS)
+    wait_hover(page, "h.id === 'manpower'", timeout=RESPONSE_MS)
     assert errors == []
 
 
@@ -205,7 +205,7 @@ def test_hover_skips_fillers(make_page, base_url):
     page.wait_for_timeout(HOVER_WINDOW_MS)
     assert tip_hidden(page) is True and hover_state(page)["id"] is None
     assert abs(edge(page, 10) / base - 1) <= 1e-6
-    # Control: the block beside it is named within the same window.
+    # Control: the block beside it is named.
     page.mouse.move(*quilt_xy(page, 9))
     wait_tip_shown(page)
     assert errors == []

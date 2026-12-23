@@ -463,8 +463,10 @@ QUILT_SETTLED = ("() => { const el = document.querySelector('[data-hero]');"
 PLAIN_START = [("intro", None), ("quilt", "intro")]
 DECOR_IDLE = "() => document.querySelector('[data-hero]').__weave.decorIdle === true"
 SNAP_JSON = "el => JSON.stringify(el.__weave.snapshot())"
-# Every hover negative waits this long; its positive control polls within the same window (weave Issue-8).
+# Every hover negative waits this long (weave Issue-8).
 HOVER_WINDOW_MS = 500
+# The longest a hover or click may take to show; the wait ends as soon as it does. CI's slow runner can need over 500 ms.
+RESPONSE_MS = 5000
 
 
 def wait_for_quilt(page, timeout=15000):

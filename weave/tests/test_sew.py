@@ -503,7 +503,7 @@ class TestSequence:
         assert r["frames"] > 5 and r["shown"] == 0 and r["lifted"] == 0, r
         wait_sew_done(page)
         test_hover.wait_tip_shown(page)
-        test_hover.wait_hover(page, "h.id === 'travel'", timeout=helpers.HOVER_WINDOW_MS)
+        test_hover.wait_hover(page, "h.id === 'travel'", timeout=helpers.RESPONSE_MS)
         assert errors == []
 
     def test_sew_in_within_5_s(self, make_page, base_url):

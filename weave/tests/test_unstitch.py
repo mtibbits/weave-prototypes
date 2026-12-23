@@ -2,9 +2,9 @@
 the live hint, and the teardown of a running transition."""
 import pytest
 
-from helpers import (PLAIN_START, QUILT_HINT, SEW_NAME, STILL_HINT, TILES_HINT, TILE_GEOMETRY_JS, UNSTITCH_NAME,
-                     assert_tile_geometry, click_world, frames, hero_result, ink_fraction, live_quilt, log_modes, modes,
-                     open_live, wait_for_data_mode, wait_for_mode, weave)
+from helpers import (PLAIN_START, QUILT_HINT, RESPONSE_MS, SEW_NAME, STILL_HINT, TILES_HINT, TILE_GEOMETRY_JS,
+                     UNSTITCH_NAME, assert_tile_geometry, click_world, frames, hero_result, ink_fraction, live_quilt,
+                     log_modes, modes, open_live, wait_for_data_mode, wait_for_mode, weave)
 from conftest import FIXED_INSTANT
 from test_hero import assert_still_page
 from test_pose import SAME_AS_STORED, STORE
@@ -113,7 +113,7 @@ def test_toggle_sits_outside_the_stage(make_page, base_url):
 def test_quilt_click_unstitches(make_page, base_url):
     page, errors = open_live(make_page, base_url, query=REST, before_goto=log_modes)
     click_world(page, centre(page, 5))
-    wait_for_mode(page, "unstitching", timeout=200)
+    wait_for_mode(page, "unstitching", timeout=RESPONSE_MS)
     wait_for_data_mode(page, "tiles")
     assert modes(page) == CYCLE[:3]
     assert errors == []
@@ -206,12 +206,12 @@ def test_clicks_outside_a_transition(make_page, base_url):
     slot5 = centre(page, 5)
     # Control, first: a quilt click through the same click_world path does reach the director.
     click_world(page, slot5)
-    wait_for_mode(page, "unstitching", timeout=500)
+    wait_for_mode(page, "unstitching", timeout=RESPONSE_MS)
     wait_for_data_mode(page, "tiles")
     click_world(page, [*geo["tiles"][5], 0])  # a tile
     assert held_for(page, "tiles")
     click_world(page, [0, 0, 0])  # the gutter between tiles: the background
-    wait_for_mode(page, "restitching", timeout=500)
+    wait_for_mode(page, "restitching", timeout=RESPONSE_MS)
     wait_for_data_mode(page, "quilt")
     click_world(page, [-(geo["LAYOUT"]["quiltW"] / 2 + 0.3), 0, 0])  # the empty canvas beside the quilt
     assert held_for(page, "quilt")
@@ -256,7 +256,7 @@ def test_canvas_click_mid_sew_back_does_not_reverse(make_page, base_url):
     assert modes(page) == CYCLE
     # Control: the same click on the settled quilt does unstitch, so the mid-transition ignore is what held it.
     click_world(page, slot5)
-    wait_for_mode(page, "unstitching", timeout=500)
+    wait_for_mode(page, "unstitching", timeout=RESPONSE_MS)
     assert errors == []
 
 

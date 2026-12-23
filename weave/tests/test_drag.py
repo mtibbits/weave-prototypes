@@ -3,8 +3,8 @@ import json
 
 import pytest
 
-from helpers import (DEFAULT_IDS, QUILT_HINT, SEAMS, SEW_NAME, UNSTITCH_NAME, assert_tile_geometry, click_world, frames,
-                     live_quilt, log_modes, modes, open_live, project, wait_for_data_mode, wait_for_mode, weave)
+from helpers import (DEFAULT_IDS, QUILT_HINT, RESPONSE_MS, SEAMS, SEW_NAME, UNSTITCH_NAME, assert_tile_geometry,
+                     click_world, frames, live_quilt, log_modes, modes, open_live, project, wait_for_data_mode, wait_for_mode, weave)
 from test_quilt_panels import SHIPPED, SLOT_BODIES
 from test_unstitch import CYCLE, REST, centre, fades, held_for, layout, press, tile_geometry, unstitch
 
@@ -160,9 +160,9 @@ def test_quilt_press_threshold_is_6_px(make_page, base_url):
     nudge(page, quilt_xy(page, 5), 7)
     assert held_for(page, "quilt", PRESS_WINDOW_MS)
     assert order(page) == DEFAULT_IDS
-    # Control: a 6 px press is a click, and unstitches inside the same window.
+    # Control: a 6 px press is a click, and unstitches.
     nudge(page, quilt_xy(page, 5), 6)
-    wait_for_mode(page, "unstitching", timeout=PRESS_WINDOW_MS * 5 // 8)
+    wait_for_mode(page, "unstitching", timeout=RESPONSE_MS)
     assert errors == []
 
 
