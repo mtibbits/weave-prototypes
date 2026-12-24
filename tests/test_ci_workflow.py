@@ -49,6 +49,8 @@ def ci_filters(text):
 def filter_problems(text):
     """What is wrong with each CI filter: it must be the suite's own filter plus `not needs_gpu`."""
     problems = []
+    if len(re.findall(r"\bmarks: ", text)) != len(ci_filters(text)):
+        problems.append("an `include` entry is not written as `- suite:` with `marks:` on the next line")
     for suite, marks in ci_filters(text).items():
         ini = (ROOT / suite / "pytest.ini").read_text(encoding="utf-8")
         own = re.search(r'^addopts = -m "(.+)"\s*$', ini, re.M)
@@ -71,3 +73,8 @@ def test_ci_filters_keep_each_suites_own():
     assert filter_problems(moved) == [
         "blazeahead: 'not needs_gpu', expected 'not slow and not stills and not needs_gpu'",
         "blazeahead: needs_gpu is not registered in its pytest.ini"]
+
+    # An entry that ci_filters cannot read is a problem too, not one it passes over.
+    reordered = text.rstrip() + "\n          - marks: not needs_gpu\n            suite: blazeahead\n"
+    assert filter_problems(reordered) == [
+        "an `include` entry is not written as `- suite:` with `marks:` on the next line"]

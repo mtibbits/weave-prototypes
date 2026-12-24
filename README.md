@@ -53,12 +53,11 @@ GitHub Actions runs the root, blazeAhead, Coalesce and WEAVE suites as four chec
 - **Skipped:** Coalesce's `slow` Blender test, because the runner has no Blender.
 - **Deselected, as in a local run:** blazeAhead's `slow` (Blender) and `stills` tests, and Coalesce's `stills` test.
 - **Never run there:** `weave/tools/verify.py`, and the WEAVE run with `WEAVE_TEST_CLOCK` set.
-- **Deselected only there:** WEAVE's five `needs_gpu` tests. The runner has no GPU and draws in software, too slowly for their time limits. They still run locally:
+- **Deselected only there:** WEAVE's four `needs_gpu` tests. The runner has no GPU and draws in software, too slowly for their time limits. They still run locally:
   - `weave/tests/test_capture_still.py::test_capture_waits_for_live_fade_and_watchdog`: the hero's frame-time watchdog falls back to the still.
   - `weave/tests/test_capture_still.py::test_capture_writes_only_under_out`: the same.
   - `weave/tests/test_verify.py::test_state_checks_pass_on_a_subpath_base`: a hover takes longer than 2 s to settle.
   - `weave/tests/test_intro.py::test_intro_leaves_within_4_s`: the intro can take longer than 4 s.
-  - `weave/tests/test_live.py::test_pause_freezes_motion_and_play_resumes_without_a_jump`: the clock can move more than 1 s in the test's window.
 
 If a failure names `ERR_NO_BUFFER_SPACE`, it is [#27](https://github.com/mtibbits/weave-prototypes/issues/27): re-run the job. The runner image and Playwright still get updates. If one of those turns a check red, pin the version instead of weakening the check.
 

@@ -12,8 +12,8 @@ every requested target was captured; a fallback to the still, a stopped loop or 
 exits 1. --which help exits 2 until the Help page registers its target (#19). --out and --query are for tests.
 
 The watchdog: __weave exposes no watchdog verdict, so the wait counts drawn time as the watchdog does, at most 100 ms
-per frame, and outlasts its 2 s window at any frame rate; the state is read again after the shots, so a teardown
-during the wait or the shots still writes nothing.
+per frame, and outlasts its 2 s window on a slow machine too; the state is read again after the shots, so a teardown
+during the wait or the shots still writes nothing. A scene that stops, or needs over 30 s for it, writes nothing.
 """
 import argparse
 import importlib.util
@@ -140,7 +140,8 @@ def capture(browser, base, name, queries):
         wait(page, "the settled quilt", verify.QUILT_SETTLED, verify.SETTLED_TIMEOUT_MS)
         before = page.eval_on_selector("[data-hero]", verify.FRAMES)
         wait(page, "the still to fade out", FADED, 5000)
-        wait(page, "the watchdog's window", DRAWN_FOR, 30000, arg=verify.SETTLE_AFTER_LIVE_MS)
+        wait(page, "the scene to draw for 2.5 s (it stopped or is very slow)", DRAWN_FOR, 30000,
+             arg=verify.SETTLE_AFTER_LIVE_MS)
         state, reason = require_live(page)
         advanced = page.eval_on_selector("[data-hero]", verify.FRAMES) - before
         rect = page.eval_on_selector("[data-hero]", STAGE_RECT)

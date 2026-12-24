@@ -1,6 +1,4 @@
 """The live loop: Pause and Play, the one clock, and idling when the tab is hidden or the stage is off screen."""
-import pytest
-
 from helpers import (RESIZE_AND_READ, SET_HIDDEN, contrast_failures, corner_z, focus_failures, frames, ink_fraction,
                      live_quilt, open_live, rising, weave)
 
@@ -13,7 +11,6 @@ WATCH_NEXT_FRAME = r"""el => {
     observer.observe(el, { attributes: true, attributeFilter: ['data-hero-frames'] });
 }"""
 
-@pytest.mark.needs_gpu
 def test_pause_freezes_motion_and_play_resumes_without_a_jump(make_page, base_url):
     """Port of coalesce/tests/test_hero.py::test_pause_stops_and_resumes_rendering, plus the AC's frozen pose."""
     page, errors = open_live(make_page, base_url)
@@ -26,11 +23,14 @@ def test_pause_freezes_motion_and_play_resumes_without_a_jump(make_page, base_ur
     page.wait_for_timeout(800)
     assert (frames(page), weave(page, ".clock"), corner_z(page, 0), corner_z(page, 8)) == held
     page.eval_on_selector("[data-hero]", WATCH_NEXT_FRAME)
+    resumed_at = page.evaluate("performance.now()")
     pause.click()
     assert pause.get_attribute("aria-pressed") == "false" and pause.inner_text() == "Pause motion"
     page.wait_for_timeout(600)
     assert frames(page) > held[0]
-    assert weave(page, ".clock") - held[1] < 1.0
+    clock, elapsed = page.eval_on_selector(
+        "[data-hero]", "(el, since) => [el.__weave.clock, (performance.now() - since) / 1000]", resumed_at)
+    assert clock - held[1] < elapsed + 0.1  # continues from where it stopped, no jump
     first_dt = page.evaluate("window.__nextDt")
     assert first_dt is not None and first_dt <= 1 / 30
     assert errors == []
