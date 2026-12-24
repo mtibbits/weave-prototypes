@@ -463,8 +463,10 @@ QUILT_SETTLED = ("() => { const el = document.querySelector('[data-hero]');"
 PLAIN_START = [("intro", None), ("quilt", "intro")]
 DECOR_IDLE = "() => document.querySelector('[data-hero]').__weave.decorIdle === true"
 SNAP_JSON = "el => JSON.stringify(el.__weave.snapshot())"
-# Every hover negative waits this long; its positive control polls within the same window (weave Issue-8).
+# Every hover negative on a settled quilt or tiles waits this long (weave Issue-8).
 HOVER_WINDOW_MS = 500
+# The longest a hover or click may take to show; the wait ends as soon as it does. CI's slow runner can need over 500 ms.
+RESPONSE_MS = 5000
 
 
 def wait_for_quilt(page, timeout=15000):
@@ -664,6 +666,35 @@ SET_HIDDEN = r"""(hidden) => {
     document.dispatchEvent(new Event('visibilitychange'));
     return Number(document.querySelector('[data-hero]').dataset.heroFrames || 0);
 }"""
+
+
+# A test that checks or acts partway through an animation holds it there first; otherwise a slow machine can finish the
+# animation between two of the test's steps. The hold is the page's own hidden-tab stop, so presses still land.
+
+
+def hold_js(condition):
+    """JS that holds the live loop on the first drawn frame where `condition` (JS, with w = el.__weave) is true: an
+    init script, or evaluated before the press that starts the animation. Then wait_held, act, and release."""
+    return f"""(() => {{
+    window.__held = false;
+    const poll = () => {{
+      const el = document.querySelector('[data-hero]');
+      const w = el?.__weave;
+      if (w && Number(el.dataset.heroFrames) > 0 && ({condition})) {{
+        ({SET_HIDDEN})(true);
+        window.__held = true;
+      }} else requestAnimationFrame(poll);
+    }};
+    requestAnimationFrame(poll);
+}})()"""
+
+
+def wait_held(page):
+    page.wait_for_function("() => window.__held === true", timeout=15000)
+
+
+def release(page):
+    page.evaluate(SET_HIDDEN, False)
 
 
 # Resizes the stage from a rAF callback, then reads the stage canvas's drawing buffer from a ResizeObserver created

@@ -7,8 +7,8 @@ from playwright.sync_api import TimeoutError as PWTimeout
 
 from conftest import FIXED_INSTANT
 
-from helpers import (PLAIN_START, SEAMS, SEAMS_OF, UNSTITCH_NAME, frames, live_quilt, log_modes, modes, open_live,
-                     project, wait_for_data_mode, wait_for_quilt, weave)
+from helpers import (PLAIN_START, SEAMS, SEAMS_OF, UNSTITCH_NAME, frames, hold_js, live_quilt, log_modes, modes,
+                     open_live, project, release, wait_for_data_mode, wait_for_quilt, wait_held, weave)
 from test_unstitch import CYCLE, REST, fades, layout, press, state
 
 LIVE_IDS = ["manpower", "hiring", "training", "awards", "travel", "actions", "desks"]
@@ -48,6 +48,7 @@ def test_wait_for_quilt_waits_for_the_settle(make_page, base_url):
     assert errors == []
 
 
+@pytest.mark.needs_gpu
 def test_intro_leaves_within_4_s(make_page, base_url):
     """U1, D12: on the wall clock, the intro enters quilt within 4 s; data-mode reads quilt throughout. At E1's fixed
     instant: in #16's news window the intro settles into the sew-in instead."""
@@ -102,9 +103,14 @@ def test_rest_skips_the_intro(make_page, base_url):
 
 
 def test_pause_during_intro_jumps_to_the_settled_quilt(make_page, base_url):
-    page, errors = open_live(make_page, base_url, before_goto=log_modes)
+    def before(page):
+        log_modes(page)
+        page.add_init_script(hold_js("w.mode === 'intro'"))
+    page, errors = open_live(make_page, base_url, before_goto=before)
+    wait_held(page)
     assert weave(page, ".mode") == "intro"  # precondition: still flying in
     page.locator("[data-pause]").click()
+    release(page)  # so only Pause can hold the frames below
     assert state(page)[1:] == ["quilt", "quilt"]
     assert modes(page) == PLAIN_START
     r = page.eval_on_selector("[data-hero]", SEAMS)
@@ -125,19 +131,21 @@ AT_LIFT = r"""
 
 @pytest.mark.parametrize("action", ["toggle", "click"])
 def test_unstitch_during_intro_completes_it_first(make_page, base_url, action):
+    # The sashing is a click target once it has faded in; the intro is still running then.
+    at = "w.mode === 'intro'" + (" && w.fades().sashing.opacity === 1" if action == "click" else "")
+
     def before(page):
         log_modes(page)
         page.add_init_script(AT_LIFT)
+        page.add_init_script(hold_js(at))
     page, errors = open_live(make_page, base_url, before_goto=before)
+    wait_held(page)
+    assert weave(page, ".mode") == "intro"
     if action == "toggle":
-        assert weave(page, ".mode") == "intro"
         press(page, UNSTITCH_NAME)
     else:
-        # The sashing is a click target once it has faded in; the intro is still running then.
-        page.wait_for_function("() => document.querySelector('[data-hero]').__weave.fades().sashing.opacity === 1",
-                               timeout=5000)
-        assert weave(page, ".mode") == "intro"
         page.mouse.click(*project(page, [0, 0, layout(page)["foldZ00"]]))
+    release(page)
     wait_for_data_mode(page, "tiles")
     assert modes(page)[:3] == PLAIN_START + [("unstitching", "quilt")]
     r = page.eval_on_selector("[data-hero]", SEAMS_OF, ["__atLift", 0])

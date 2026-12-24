@@ -2,9 +2,10 @@
 the live hint, and the teardown of a running transition."""
 import pytest
 
-from helpers import (PLAIN_START, QUILT_HINT, SEW_NAME, STILL_HINT, TILES_HINT, TILE_GEOMETRY_JS, UNSTITCH_NAME,
-                     assert_tile_geometry, click_world, frames, hero_result, ink_fraction, live_quilt, log_modes, modes,
-                     open_live, wait_for_data_mode, wait_for_mode, weave)
+from helpers import (PLAIN_START, QUILT_HINT, RESPONSE_MS, SET_HIDDEN, SEW_NAME, STILL_HINT, TILES_HINT,
+                     TILE_GEOMETRY_JS, UNSTITCH_NAME, assert_tile_geometry, click_world, frames, hero_result, hold_js,
+                     ink_fraction, live_quilt, log_modes, modes, open_live, release, wait_for_data_mode, wait_for_mode,
+                     wait_held, weave)
 from conftest import FIXED_INSTANT
 from test_hero import assert_still_page
 from test_pose import SAME_AS_STORED, STORE
@@ -66,6 +67,14 @@ def unstitch(page):
     wait_for_data_mode(page, "tiles")
 
 
+def press_and_hold(page, name):
+    """Press the toggle, and hold the transition it starts once the sashing is partly faded; release() lets it go on."""
+    page.evaluate(hold_js("/stitching$/.test(w.mode)"
+                          " && w.fades().sashing.opacity > 0 && w.fades().sashing.opacity < 1"))
+    press(page, name)
+    wait_held(page)
+
+
 def held_for(page, mode, ms=800):
     """Whether __weave.mode stays `mode` and no weave:mode fires for `ms`."""
     before = len(modes(page))
@@ -80,11 +89,13 @@ def held_for(page, mode, ms=800):
 def test_toggle_unstitches_and_sews_back(make_page, base_url, query):
     # E1's behaviour at a fixed instant before any release (#16: in the news window a plain load sews in new panels).
     page, errors = live_quilt(make_page, base_url, query=query, before_goto=log_modes, clock=FIXED_INSTANT)
-    press(page, UNSTITCH_NAME)
+    press_and_hold(page, UNSTITCH_NAME)
     assert state(page) == [SEW_NAME, "unstitching", "quilt"]
+    release(page)
     wait_for_data_mode(page, "tiles")
-    press(page, SEW_NAME)
+    press_and_hold(page, SEW_NAME)
     assert state(page) == [UNSTITCH_NAME, "restitching", "tiles"]
+    release(page)
     wait_for_data_mode(page, "quilt")
     log = page.evaluate("window.__modes")
     start = CYCLE[:1] if query == REST else PLAIN_START  # a plain load plays the intro first (#10)
@@ -113,7 +124,7 @@ def test_toggle_sits_outside_the_stage(make_page, base_url):
 def test_quilt_click_unstitches(make_page, base_url):
     page, errors = open_live(make_page, base_url, query=REST, before_goto=log_modes)
     click_world(page, centre(page, 5))
-    wait_for_mode(page, "unstitching", timeout=200)
+    wait_for_mode(page, "unstitching", timeout=RESPONSE_MS)
     wait_for_data_mode(page, "tiles")
     assert modes(page) == CYCLE[:3]
     assert errors == []
@@ -206,12 +217,12 @@ def test_clicks_outside_a_transition(make_page, base_url):
     slot5 = centre(page, 5)
     # Control, first: a quilt click through the same click_world path does reach the director.
     click_world(page, slot5)
-    wait_for_mode(page, "unstitching", timeout=500)
+    wait_for_mode(page, "unstitching", timeout=RESPONSE_MS)
     wait_for_data_mode(page, "tiles")
     click_world(page, [*geo["tiles"][5], 0])  # a tile
     assert held_for(page, "tiles")
     click_world(page, [0, 0, 0])  # the gutter between tiles: the background
-    wait_for_mode(page, "restitching", timeout=500)
+    wait_for_mode(page, "restitching", timeout=RESPONSE_MS)
     wait_for_data_mode(page, "quilt")
     click_world(page, [-(geo["LAYOUT"]["quiltW"] / 2 + 0.3), 0, 0])  # the empty canvas beside the quilt
     assert held_for(page, "quilt")
@@ -223,9 +234,9 @@ def test_clicks_outside_a_transition(make_page, base_url):
 
 def test_toggle_reverses_mid_unstitch(make_page, base_url):
     page, errors = open_live(make_page, base_url, query=REST, before_goto=log_modes)
-    press(page, UNSTITCH_NAME)
-    page.wait_for_timeout(300)
+    press_and_hold(page, UNSTITCH_NAME)
     press(page, SEW_NAME)
+    release(page)
     wait_for_mode(page, "quilt")
     assert modes(page) == [("quilt", None), ("unstitching", "quilt"), ("restitching", "unstitching"),
                            ("quilt", "restitching")]
@@ -249,14 +260,17 @@ def test_canvas_click_mid_sew_back_does_not_reverse(make_page, base_url):
     page, errors = open_live(make_page, base_url, query=REST, before_goto=log_modes)
     slot5 = centre(page, 5)
     unstitch(page)
+    # Held once the click lands on a block, which in the settled quilt would unstitch.
+    page.evaluate(hold_js(f"w.mode === 'restitching' && w.pick(...w.project({slot5})).part === 'block'"))
     press(page, SEW_NAME)
-    page.wait_for_timeout(300)
+    wait_held(page)
     click_world(page, slot5)
+    release(page)
     wait_for_data_mode(page, "quilt")
     assert modes(page) == CYCLE
     # Control: the same click on the settled quilt does unstitch, so the mid-transition ignore is what held it.
     click_world(page, slot5)
-    wait_for_mode(page, "unstitching", timeout=500)
+    wait_for_mode(page, "unstitching", timeout=RESPONSE_MS)
     assert errors == []
 
 
@@ -302,8 +316,7 @@ def test_paused_toggle_and_click_snap_within_one_frame(make_page, base_url):
 
 def test_pause_mid_transition_jumps_to_the_end(make_page, base_url):
     page, errors = open_live(make_page, base_url, query=REST, before_goto=log_modes)
-    press(page, UNSTITCH_NAME)
-    page.wait_for_timeout(300)
+    press_and_hold(page, UNSTITCH_NAME)
     assert weave(page, ".mode") == "unstitching"
     page.locator("[data-pause]").click()
     assert state(page)[1:] == ["tiles", "tiles"]
@@ -336,17 +349,18 @@ def test_tile_corners_stay_in_the_canvas(make_page, base_url, size):
 def test_live_hint_follows_the_toggle(make_page, base_url):
     page, errors = open_live(make_page, base_url, query=REST)
     assert hint(page) == QUILT_HINT
-    press(page, UNSTITCH_NAME)
+    press_and_hold(page, UNSTITCH_NAME)
     assert hint(page) == TILES_HINT and state(page)[2] == "quilt"
+    release(page)
     wait_for_data_mode(page, "tiles")
     assert hint(page) == TILES_HINT
     press(page, SEW_NAME)
     assert hint(page) == QUILT_HINT
     wait_for_data_mode(page, "quilt")
-    press(page, UNSTITCH_NAME)
-    page.wait_for_timeout(300)
+    press_and_hold(page, UNSTITCH_NAME)
     press(page, SEW_NAME)
     assert hint(page) == QUILT_HINT
+    release(page)
     wait_for_mode(page, "quilt")
     assert hint(page) == QUILT_HINT
     assert errors == []
@@ -360,8 +374,10 @@ STOP_WINDOW_MS = 5000
 def test_stop_mid_transition_tears_down_the_mode(make_page, base_url):
     # E1's behaviour at a fixed instant before any release (#16: in the news window a plain load sews in new panels).
     page, errors = live_quilt(make_page, base_url, before_goto=log_modes, clock=FIXED_INSTANT)
-    press(page, UNSTITCH_NAME)
-    page.eval_on_selector("[data-hero]", "el => { el.__weave.stop('context-lost'); el.__weave.stop('too-slow'); }")
+    press_and_hold(page, UNSTITCH_NAME)
+    # Released and stopped in one step, so the stop halts a running loop mid-transition.
+    page.eval_on_selector("[data-hero]", f"el => {{ ({SET_HIDDEN})(false);"
+                          " el.__weave.stop('context-lost'); el.__weave.stop('too-slow'); }")
     assert_still_page(page)
     logged = len(modes(page))
     page.wait_for_timeout(STOP_WINDOW_MS)

@@ -24,6 +24,7 @@ weave/docs/superpowers/       WEAVE design notes
 tools/build_site.py           assembles _site/ from the folders above
 tools/serve.py                local preview server with correct MIME types
 .github/workflows/pages.yml   publishes _site/ to GitHub Pages on every push to main
+.github/workflows/tests.yml   runs the four pytest suites on every pull request
 ```
 
 ## Preview locally
@@ -44,6 +45,21 @@ python -m pytest
 The tests need `pytest`. Coalesce's and blazeAhead's own tests also need Playwright (see each one's README), and you run them from inside `coalesce/` or `blazeahead/`.
 
 WEAVE's tests also need Playwright, and you run them from inside `weave/`. The steps are in `weave/README.md`.
+
+### On pull requests
+
+GitHub Actions runs the root, blazeAhead, Coalesce and WEAVE suites as four checks on every pull request, on the `windows-2025` runner with Python 3.13. A new push cancels the older run.
+
+- **Skipped:** Coalesce's `slow` Blender test, because the runner has no Blender.
+- **Deselected, as in a local run:** blazeAhead's `slow` (Blender) and `stills` tests, and Coalesce's `stills` test.
+- **Never run there:** `weave/tools/verify.py`, and the WEAVE run with `WEAVE_TEST_CLOCK` set.
+- **Deselected only there:** WEAVE's four `needs_gpu` tests. The runner has no GPU and draws in software, too slowly for their time limits. They still run locally:
+  - `weave/tests/test_capture_still.py::test_capture_waits_for_live_fade_and_watchdog`: the hero's frame-time watchdog falls back to the still.
+  - `weave/tests/test_capture_still.py::test_capture_writes_only_under_out`: the same.
+  - `weave/tests/test_verify.py::test_state_checks_pass_on_a_subpath_base`: a hover takes longer than 2 s to settle.
+  - `weave/tests/test_intro.py::test_intro_leaves_within_4_s`: the intro can take longer than 4 s.
+
+If a failure names `ERR_NO_BUFFER_SPACE`, it is [#27](https://github.com/mtibbits/weave-prototypes/issues/27): re-run the job. The runner image and Playwright still get updates. If one of those turns a check red, pin the version instead of weakening the check.
 
 ## Licenses
 

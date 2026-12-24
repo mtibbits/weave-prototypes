@@ -23,11 +23,14 @@ def test_pause_freezes_motion_and_play_resumes_without_a_jump(make_page, base_ur
     page.wait_for_timeout(800)
     assert (frames(page), weave(page, ".clock"), corner_z(page, 0), corner_z(page, 8)) == held
     page.eval_on_selector("[data-hero]", WATCH_NEXT_FRAME)
+    resumed_at = page.evaluate("performance.now()")
     pause.click()
     assert pause.get_attribute("aria-pressed") == "false" and pause.inner_text() == "Pause motion"
     page.wait_for_timeout(600)
     assert frames(page) > held[0]
-    assert weave(page, ".clock") - held[1] < 1.0
+    clock, elapsed = page.eval_on_selector(
+        "[data-hero]", "(el, since) => [el.__weave.clock, (performance.now() - since) / 1000]", resumed_at)
+    assert clock - held[1] < elapsed + 0.1  # continues from where it stopped, no jump
     first_dt = page.evaluate("window.__nextDt")
     assert first_dt is not None and first_dt <= 1 / 30
     assert errors == []

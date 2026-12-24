@@ -1,0 +1,63 @@
+name: Tests
+
+# Each pytest suite is its own check on every pull request. The README's Tests section says what CI leaves out.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push cancels the pull request's older run. A re-run (attempt 2 or later) cancels nothing.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.run_attempt == '1' }}
+
+jobs:
+  tests:
+    name: tests (${{ matrix.suite }})
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # tests/test_ci_workflow.py reads this line: every folder with a pytest.ini must be in it.
+        suite: [root, blazeahead, coalesce, weave]
+        # The runner has no GPU. `marks` replaces the suite's own -m filter, so it must repeat that filter first.
+        include:
+          - suite: weave
+            marks: not needs_gpu
+    defaults:
+      run:
+        working-directory: ${{ matrix.suite == 'root' && '.' || matrix.suite }}
+    # One command per run step: PowerShell reports only the last command's exit code.
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - if: matrix.suite == 'root'
+        run: python -m pip install "pytest>=8,<9"
+      - if: matrix.suite != 'root'
+        run: python -m pip install -r requirements-dev.txt
+      - if: matrix.suite != 'root'
+        run: python -m playwright install chromium
+      - name: Print the versions and the WebGL renderer
+        if: matrix.suite != 'root'
+        shell: python
+        run: |
+          import sys
+          from importlib.metadata import version
+          sys.path.insert(0, "tests")
+          from conftest import GPU_ARGS
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as pw:
+              browser = pw.chromium.launch(args=GPU_ARGS)
+              renderer = browser.new_page().evaluate("""() => {
+                const gl = document.createElement('canvas').getContext('webgl2');
+                const info = gl && gl.getExtension('WEBGL_debug_renderer_info');
+                return gl ? gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : 'none'; }""")
+              print(f"pytest {version('pytest')} | playwright {version('playwright')} | "
+                    f"chromium {browser.version} | WebGL {renderer}")
+      - name: Run the suite
+        run: python -m pytest -rsfE --durations=10 ${{ matrix.marks && format('-m "{0}"', matrix.marks) || '' }}

@@ -422,6 +422,10 @@ def open_sew(make_page, base_url, query=IN_WINDOW_Q, on_sewing=None, before_goto
     return helpers.open_live(make_page, base_url, query=query, before_goto=setup, **kw)
 
 
+# open_sew's on_sewing that holds the sew-in at its start (helpers.hold_js).
+HOLD = helpers.hold_js("w.mode === 'sewing'")
+
+
 def wait_sew_done(page, timeout=15000):
     page.wait_for_function(SEW_DONE, timeout=timeout)
 
@@ -484,26 +488,12 @@ class TestSequence:
         assert errors == []
 
     def test_no_hover_during_sewing(self, make_page, base_url):
-        page, errors = open_sew(make_page, base_url)
-        helpers.wait_for_mode(page, "sewing")
-        page.mouse.move(*page.evaluate("window.__atSewing.point"))
-        r = page.evaluate("""async (ms) => {
-            const el = document.querySelector('[data-hero]');
-            const tip = document.querySelector('[data-tooltip]');
-            const end = performance.now() + ms;
-            let frames = 0; let shown = 0; let lifted = 0;
-            while (performance.now() < end && el.__weave.mode === 'sewing') {
-              frames += 1;
-              if (tip && tip.hidden === false) shown += 1;
-              if (el.__weave.hover.amount !== 0) lifted += 1;
-              await new Promise((r) => requestAnimationFrame(r));
-            }
-            return { frames, shown, lifted };
-        }""", helpers.HOVER_WINDOW_MS)
-        assert r["frames"] > 5 and r["shown"] == 0 and r["lifted"] == 0, r
+        page, errors = open_sew(make_page, base_url, on_sewing=HOLD)
+        helpers.wait_held(page)
+        test_hover.assert_no_hover_during(page, "sewing", page.evaluate("window.__atSewing.point"))
         wait_sew_done(page)
         test_hover.wait_tip_shown(page)
-        test_hover.wait_hover(page, "h.id === 'travel'", timeout=helpers.HOVER_WINDOW_MS)
+        test_hover.wait_hover(page, "h.id === 'travel'")
         assert errors == []
 
     def test_sew_in_within_5_s(self, make_page, base_url):
@@ -655,13 +645,14 @@ class TestSkips:
     @pytest.mark.parametrize("act", ["toggle-intro", "click-sewing"])
     def test_toggle_during_intro_and_click_during_sewing(self, make_page, base_url, act):
         toggle = "document.querySelector('[data-toggle]').click();" if act == "toggle-intro" else None
-        page, errors = open_sew(make_page, base_url, before_goto=test_whatsnew.entry_log(toggle))
+        page, errors = open_sew(make_page, base_url, on_sewing=HOLD, before_goto=test_whatsnew.entry_log(toggle))
         if act == "click-sewing":
-            helpers.wait_for_mode(page, "sewing")
+            helpers.wait_held(page)
             page.evaluate("() => document.addEventListener('pointerdown', () => { window.__pressMode ="
                           " document.querySelector('[data-hero]').__weave.mode; }, { capture: true, once: true })")
             page.mouse.click(*page.evaluate("window.__atSewing.point"))
             assert page.evaluate("window.__pressMode") == "sewing"
+            helpers.release(page)
         helpers.wait_for_data_mode(page, "tiles")
         got = faces(page)
         assert [got[s] for s in SEW_SLOTS] == ["sewn", "sewn"]
@@ -679,11 +670,13 @@ class TestSkips:
         assert errors == []
 
     def test_context_loss_during_sewing(self, make_page, base_url):
-        lose = "el.querySelector('canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext();"
-        page, _ = open_sew(make_page, base_url, on_sewing=lose)
+        page, _ = open_sew(make_page, base_url, on_sewing=HOLD)
+        helpers.wait_held(page)
+        page.eval_on_selector("[data-hero] canvas", f"el => {{ ({helpers.SET_HIDDEN})(false);"
+                              " el.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext(); }")
         helpers.wait_for_reason(page, "context-lost")
         page.wait_for_selector(test_whatsnew.CARD)
-        # The loss lands one frame into a ~3 s sew-in, so the teardown mode is `sewing`.
+        # The loss lands at the start of a ~3 s sew-in, so the teardown mode is `sewing`.
         assert helpers.weave(page, ".mode") == "sewing"
         assert test_whatsnew.states(page) == ["pending", "sewing", "card"]
         assert test_whatsnew.seen(page)[0] == "1.1"

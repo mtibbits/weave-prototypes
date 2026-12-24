@@ -165,6 +165,7 @@ def tree_guard():
     return status, hashlib.sha256(STILL.read_bytes()).hexdigest()
 
 
+@pytest.mark.needs_gpu
 def test_capture_waits_for_live_fade_and_watchdog(capture, browser, base_url):
     data, quality, info = capture.capture(browser, f"{base_url}/public", "home", [])
     assert info["state"] == "live" and info["still_opacity"] == "0", info
@@ -173,6 +174,7 @@ def test_capture_waits_for_live_fade_and_watchdog(capture, browser, base_url):
     assert len(data) <= 250_000 and quality in capture.QUALITIES, (len(data), quality)
 
 
+@pytest.mark.needs_gpu
 def test_capture_writes_only_under_out(tmp_path):
     before = tree_guard()
     out = tmp_path / "o"
@@ -197,3 +199,22 @@ def test_forced_fallback_writes_nothing(tmp_path):
     assert "home: the scene fell back to the still (too-slow); nothing written" in result.stderr, result.stderr
     assert not out.exists()
     assert tree_guard() == before
+
+
+# Every frame takes 300 ms, as on a machine without a GPU.
+SLOW_FRAMES = """const raf = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (callback) => setTimeout(() => raf(callback), 300);"""
+
+
+def test_the_capture_waits_for_a_watchdog_on_slow_frames(capture, browser, base_url, monkeypatch):
+    """The watchdog counts at most 100 ms per frame, so slow frames put its verdict well past 2.5 s."""
+    real = capture.open_context
+
+    def slow_context(browser):
+        context = real(browser)
+        context.add_init_script(SLOW_FRAMES)
+        return context
+
+    monkeypatch.setattr(capture, "open_context", slow_context)
+    with pytest.raises(capture.CaptureError, match=r"^the scene fell back to the still \(too-slow\)$"):
+        capture.capture(browser, f"{base_url}/public", "home", ["watchdogLimitMs=0"])

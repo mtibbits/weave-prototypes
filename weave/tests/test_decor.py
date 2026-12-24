@@ -143,6 +143,7 @@ def test_calls_end_at_once_when_paused_or_unanimated(make_page, base_url, name):
            " idle: w.decorIdle };")
     page, errors = open_live(make_page, base_url, query=REST)
     unanimated = call(page, run.replace("OPTIONS", "{ animate: false }"))
+    page.close()  # without a GPU, a second live scene starves the one under test
     paused_page, paused_errors = open_live(make_page, base_url, query=REST)
     paused_page.locator("[data-pause]").click()
     held = frames(paused_page)

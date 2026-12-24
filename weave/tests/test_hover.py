@@ -1,9 +1,9 @@
 """#10's hover: the tooltip (dom.js and weave.css, on a blank page) and, on the live page, naming and lifting a block."""
 import pytest
 
-from helpers import (HOVER_WINDOW_MS, LINK_CSS, PLANNED_WORDS, SEAMS, SEWN_WORDS, SNAP_JSON, SUGGEST_WORDS,
-                     assert_tile_geometry, contrast_failures, frames, live_quilt, log_modes, open_live, project,
-                     wait_for_data_mode, wait_for_quilt, weave)
+from helpers import (HOVER_WINDOW_MS, LINK_CSS, PLANNED_WORDS, RESPONSE_MS, SEAMS, SET_HIDDEN, SEWN_WORDS, SNAP_JSON,
+                     SUGGEST_WORDS, assert_tile_geometry, contrast_failures, frames, hold_js, live_quilt, log_modes,
+                     open_live, project, wait_for_data_mode, wait_for_quilt, wait_held, weave)
 from test_drag import quilt_xy
 from test_quilt_panels import SLOT_BODIES
 from test_unstitch import REST, layout, tile_geometry, unstitch
@@ -100,22 +100,17 @@ def tip_hidden(page):
     return page.eval_on_selector(TIP, "el => el.hidden")
 
 
-def wait_ratio(page, slot, base, low, high, timeout=HOVER_WINDOW_MS):
+def wait_ratio(page, slot, base, low, high, timeout=RESPONSE_MS):
     page.wait_for_function(f"([slot, base, low, high]) => {{ const r = ({EDGE})(slot) / base; return r >= low && r <= high; }}",
                            arg=[slot, base, low, high], timeout=timeout, polling=50)
 
 
-# The hover amount eases at HOVER.rate (12/s) and snaps within 1e-3, so reaching exactly 0 or 1 takes about 0.58 s:
-# longer than HOVER_WINDOW_MS, which times the negatives and their controls, not this settle.
-HOVER_SETTLE_MS = 2000
-
-
-def wait_hover(page, predicate, timeout=HOVER_SETTLE_MS):
+def wait_hover(page, predicate, timeout=RESPONSE_MS):
     page.wait_for_function(f"() => {{ const h = document.querySelector('[data-hero]').__weave.hover; return {predicate}; }}",
                            timeout=timeout, polling=50)
 
 
-def wait_tip_shown(page, timeout=HOVER_WINDOW_MS):
+def wait_tip_shown(page, timeout=RESPONSE_MS):
     page.wait_for_function(f"() => document.querySelector('{TIP}')?.hidden === false", timeout=timeout, polling=50)
 
 
@@ -194,7 +189,7 @@ def test_resting_pointer_is_named_on_entering_quilt(make_page, base_url):
     assert hover_state(page)["id"] is None and tip_hidden(page) is True
     press_toggle_by_key(page)
     wait_for_quilt(page)
-    wait_hover(page, "h.id === 'manpower'", timeout=HOVER_WINDOW_MS)
+    wait_hover(page, "h.id === 'manpower'")
     assert errors == []
 
 
@@ -205,7 +200,7 @@ def test_hover_skips_fillers(make_page, base_url):
     page.wait_for_timeout(HOVER_WINDOW_MS)
     assert tip_hidden(page) is True and hover_state(page)["id"] is None
     assert abs(edge(page, 10) / base - 1) <= 1e-6
-    # Control: the block beside it is named within the same window.
+    # Control: the block beside it is named.
     page.mouse.move(*quilt_xy(page, 9))
     wait_tip_shown(page)
     assert errors == []
@@ -232,15 +227,34 @@ def test_hover_is_off_at_rest(make_page, base_url):
     assert rest_errors == []
 
 
+# Releases a held page and watches its next 30 frames, or fewer if `mode` ends first.
+HOVER_FRAMES = f"""async (mode) => {{
+    const el = document.querySelector('[data-hero]');
+    const tip = document.querySelector('{TIP}');
+    ({SET_HIDDEN})(false);
+    let frames = 0; let shown = 0; let lifted = 0;
+    while (frames < 30 && el.__weave.mode === mode) {{
+      frames += 1;
+      if (!tip.hidden) shown += 1;
+      if (el.__weave.hover.amount !== 0) lifted += 1;
+      await new Promise((r) => requestAnimationFrame(r));
+    }}
+    return {{ frames, shown, lifted }};
+}}"""
+
+
+def assert_no_hover_during(page, mode, xy):
+    """On a page held in `mode`: with the pointer at `xy`, no tooltip shows and no block lifts as the frames run."""
+    page.mouse.move(*xy)
+    r = page.evaluate(HOVER_FRAMES, mode)
+    assert r["frames"] > 5 and r["shown"] == 0 and r["lifted"] == 0, r
+
+
 def test_hover_is_off_in_the_intro(make_page, base_url):
-    intro, intro_errors = open_live(make_page, base_url)
-    assert weave(intro, ".mode") == "intro"  # precondition
-    intro.mouse.move(*slot_xy(intro, 0))
-    intro.wait_for_timeout(HOVER_WINDOW_MS)
-    hidden, mode = intro.eval_on_selector("[data-hero]", f"el => [document.querySelector('{TIP}').hidden, el.__weave.mode]")
-    if mode != "intro":
-        pytest.skip(f"the intro had ended ({mode}) before the {HOVER_WINDOW_MS} ms window closed")
-    assert hidden is True
+    intro, intro_errors = open_live(make_page, base_url,
+                                    before_goto=lambda p: p.add_init_script(hold_js("w.mode === 'intro'")))
+    wait_held(intro)
+    assert_no_hover_during(intro, "intro", slot_xy(intro, 0))
     assert intro_errors == []
 
 
