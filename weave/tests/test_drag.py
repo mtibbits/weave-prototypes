@@ -4,8 +4,8 @@ import json
 import pytest
 
 from helpers import (DEFAULT_IDS, QUILT_HINT, RESPONSE_MS, SEAMS, SEW_NAME, UNSTITCH_NAME, assert_tile_geometry,
-                     click_world, frames, live_quilt, log_modes, modes, open_live, project, wait_for_data_mode,
-                     wait_for_mode, weave)
+                     click_world, frames, hold_js, live_quilt, log_modes, modes, open_live, project, release,
+                     wait_for_data_mode, wait_for_mode, wait_held, weave)
 from test_quilt_panels import SHIPPED, SLOT_BODIES
 from test_unstitch import CYCLE, REST, centre, fades, held_for, layout, press, tile_geometry, unstitch
 
@@ -72,19 +72,21 @@ def close(a, b, eps):
     return all(abs(x - y) <= eps for x, y in zip(a, b))
 
 
-# Waits (polling every frame) until the tile at tile slot 0 is what a press there would hit while the director is
-# still in `mode`; records the mode the next canvas pointerdown sees as window.__pressMode.
-PRESS_MODE = r"""([mode, x, y]) => new Promise((resolve) => {
-    const el = document.querySelector('[data-hero]');
-    el.querySelector('canvas').addEventListener('pointerdown', () => { window.__pressMode = el.__weave.mode; },
-                                                { capture: true, once: true });
-    const poll = () => {
-      if (el.__weave.mode !== mode) { resolve(false); return; }
-      if (el.__weave.pick(x, y).part === 'tile') { resolve(true); return; }
-      requestAnimationFrame(poll);
-    };
-    poll();
-})"""
+# Records the mode the next canvas pointerdown sees as window.__pressMode.
+PRESS_MODE = """el => el.addEventListener('pointerdown', () => {
+    window.__pressMode = document.querySelector('[data-hero]').__weave.mode; }, { capture: true, once: true })"""
+
+
+def drag_held_in(page, mode, name, a, b):
+    """Press the toggle, hold `mode` once a press at `a` would hit a tile, drag from there to `b`, and let it go on."""
+    page.evaluate(hold_js(f"w.mode === '{mode}' && w.pick({a[0]}, {a[1]}).part === 'tile'"))
+    press(page, name)
+    wait_held(page)
+    page.eval_on_selector("[data-hero] canvas", PRESS_MODE)
+    drag(page, a, b, steps=40)
+    assert page.evaluate("window.__pressMode") == mode
+    release(page)
+
 
 # test_tilted_blocks_sit_above_the_sashing's rule: the sashing triangles whose centroid lies inside quilt slot k.
 CELLS_IN = r"""async (el, slots) => {
@@ -175,17 +177,11 @@ def test_no_drag_outside_settled_tiles(make_page, base_url):
     assert order(page) == DEFAULT_IDS and modes(page) == CYCLE[:1]
     # Unstitching: a press on a tile that has already turned over, before the settle.
     a, b = tile_xy(page, 0), tile_xy(page, 5)
-    press(page, UNSTITCH_NAME)
-    assert page.evaluate(PRESS_MODE, ["unstitching", *a]) is True
-    drag(page, a, b, steps=40)
-    assert page.evaluate("window.__pressMode") == "unstitching"
+    drag_held_in(page, "unstitching", UNSTITCH_NAME, a, b)
     wait_for_data_mode(page, "tiles")
     assert order(page) == DEFAULT_IDS
     # Restitching: a press on a tile that has not left yet.
-    press(page, SEW_NAME)
-    assert page.evaluate(PRESS_MODE, ["restitching", *a]) is True
-    drag(page, a, b, steps=40)
-    assert page.evaluate("window.__pressMode") == "restitching"
+    drag_held_in(page, "restitching", SEW_NAME, a, b)
     wait_for_data_mode(page, "quilt")
     assert order(page) == DEFAULT_IDS
     assert modes(page) == CYCLE

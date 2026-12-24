@@ -1,9 +1,9 @@
 """#10's hover: the tooltip (dom.js and weave.css, on a blank page) and, on the live page, naming and lifting a block."""
 import pytest
 
-from helpers import (HOVER_WINDOW_MS, LINK_CSS, PLANNED_WORDS, RESPONSE_MS, SEAMS, SEWN_WORDS, SNAP_JSON,
-                     SUGGEST_WORDS, assert_tile_geometry, contrast_failures, frames, live_quilt, log_modes, open_live,
-                     project, wait_for_data_mode, wait_for_quilt, weave)
+from helpers import (HOVER_WINDOW_MS, LINK_CSS, PLANNED_WORDS, RESPONSE_MS, SEAMS, SET_HIDDEN, SEWN_WORDS, SNAP_JSON,
+                     SUGGEST_WORDS, assert_tile_geometry, contrast_failures, frames, hold_js, live_quilt, log_modes,
+                     open_live, project, wait_for_data_mode, wait_for_quilt, wait_held, weave)
 from test_drag import quilt_xy
 from test_quilt_panels import SLOT_BODIES
 from test_unstitch import REST, layout, tile_geometry, unstitch
@@ -227,15 +227,34 @@ def test_hover_is_off_at_rest(make_page, base_url):
     assert rest_errors == []
 
 
+# Releases a held page and watches its next 30 frames, or fewer if `mode` ends first.
+HOVER_FRAMES = f"""async (mode) => {{
+    const el = document.querySelector('[data-hero]');
+    const tip = document.querySelector('{TIP}');
+    ({SET_HIDDEN})(false);
+    let frames = 0; let shown = 0; let lifted = 0;
+    while (frames < 30 && el.__weave.mode === mode) {{
+      frames += 1;
+      if (!tip.hidden) shown += 1;
+      if (el.__weave.hover.amount !== 0) lifted += 1;
+      await new Promise((r) => requestAnimationFrame(r));
+    }}
+    return {{ frames, shown, lifted }};
+}}"""
+
+
+def assert_no_hover_during(page, mode, xy):
+    """On a page held in `mode`: with the pointer at `xy`, no tooltip shows and no block lifts as the frames run."""
+    page.mouse.move(*xy)
+    r = page.evaluate(HOVER_FRAMES, mode)
+    assert r["frames"] > 5 and r["shown"] == 0 and r["lifted"] == 0, r
+
+
 def test_hover_is_off_in_the_intro(make_page, base_url):
-    intro, intro_errors = open_live(make_page, base_url)
-    assert weave(intro, ".mode") == "intro"  # precondition
-    intro.mouse.move(*slot_xy(intro, 0))
-    intro.wait_for_timeout(HOVER_WINDOW_MS)
-    hidden, mode = intro.eval_on_selector("[data-hero]", f"el => [document.querySelector('{TIP}').hidden, el.__weave.mode]")
-    if mode != "intro":
-        pytest.skip(f"the intro had ended ({mode}) before the {HOVER_WINDOW_MS} ms window closed")
-    assert hidden is True
+    intro, intro_errors = open_live(make_page, base_url,
+                                    before_goto=lambda p: p.add_init_script(hold_js("w.mode === 'intro'")))
+    wait_held(intro)
+    assert_no_hover_during(intro, "intro", slot_xy(intro, 0))
     assert intro_errors == []
 
 
